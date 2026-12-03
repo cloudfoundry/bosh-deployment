@@ -611,6 +611,7 @@ That is usually a Director created from another directory. Destroy it there
 first, or point this one somewhere else with INTERNAL_IP and NETWORK_NAME."
   fi
 
+  network_layout
   ensure_proxy
 }
 
@@ -623,15 +624,30 @@ use_proxy() {
 # so a bind source anywhere else arrives empty. --restart unless-stopped brings
 # it back with the Docker VM after a reboot, and the `command -v` guard keeps
 # that restart from needing the network.
+#
+# Reused only while it matches what this run wants: a proxy left publishing
+# another port would have bosh.env point at nothing, and one without a fixed
+# address would let Docker hand it the lowest free IP on the network -- the
+# Director's, if INTERNAL_IP is low, or one BOSH later gives a deployment VM.
 ensure_proxy() {
   use_proxy || return 0
-  local running
+  network_layout
+  local running ip port
   running=$(docker inspect -f '{{.State.Running}}' "$PROXY_CONTAINER" 2> /dev/null || true)
+  if [ "$running" = true ]; then
+    ip=$(docker inspect -f "{{(index .NetworkSettings.Networks \"${NETWORK_NAME}\").IPAddress}}" \
+      "$PROXY_CONTAINER" 2> /dev/null || true)
+    port=$(docker port "$PROXY_CONTAINER" 1080/tcp 2> /dev/null | head -1 || true)
+    if [ "$ip" != "$PROXY_IP" ] || [ "$port" != "127.0.0.1:${PROXY_PORT}" ]; then
+      say "recreating '${PROXY_CONTAINER}': it is on ${ip:-no address} publishing ${port:-nothing}, wanted ${PROXY_IP} publishing 127.0.0.1:${PROXY_PORT}"
+      running=false
+    fi
+  fi
   if [ "$running" != true ]; then
     docker rm -f "$PROXY_CONTAINER" > /dev/null 2>&1 || true
-    say "starting SOCKS5 proxy '${PROXY_CONTAINER}' on 127.0.0.1:${PROXY_PORT}, so this Mac can reach ${NETWORK_NAME}"
+    say "starting SOCKS5 proxy '${PROXY_CONTAINER}' (${PROXY_IP}) on 127.0.0.1:${PROXY_PORT}, so this Mac can reach ${NETWORK_NAME}"
     docker run --detach --name "$PROXY_CONTAINER" --restart unless-stopped \
-      --network "$NETWORK_NAME" --publish "127.0.0.1:${PROXY_PORT}:1080" \
+      --network "$NETWORK_NAME" --ip "$PROXY_IP" --publish "127.0.0.1:${PROXY_PORT}:1080" \
       "$PROXY_IMAGE" sh -c '
 command -v sockd > /dev/null || apk add --no-cache -q dante-server
 cat > /etc/sockd.conf <<EOF
@@ -672,6 +688,40 @@ ipv4_to_int() {
 
 int_to_ipv4() {
   echo "$((($1 >> 24) & 255)).$((($1 >> 16) & 255)).$((($1 >> 8) & 255)).$(($1 & 255))"
+}
+
+# The fixed addresses on the network, into PROXY_IP, RESERVED and STATIC_IP --
+# shared by the proxy and the cloud config so they cannot disagree. Everything
+# BOSH must not hand out sits in one reserved block just past the gateway: the
+# proxy first, the Director at the top. With the defaults that is
+# 10.245.0.2-10.245.0.10 and static 10.245.0.34, as in docker/cloud-config.yml.
+# Fails before create-env when the subnet is too small to hold that, rather than
+# uploading a cloud config whose addresses fall outside the Docker network.
+network_layout() {
+  local gw ip net bits last high static
+  if ! cidr_contains "$NETWORK_SUBNET" "$INTERNAL_IP" || ! cidr_contains "$NETWORK_SUBNET" "$INTERNAL_GW"; then
+    die "INTERNAL_IP ${INTERNAL_IP} and INTERNAL_GW ${INTERNAL_GW} must both be inside NETWORK_SUBNET ${NETWORK_SUBNET}"
+  fi
+  gw=$(ipv4_to_int "$INTERNAL_GW")
+  ip=$(ipv4_to_int "$INTERNAL_IP")
+  [ "$ip" -gt "$gw" ] || die "INTERNAL_IP ${INTERNAL_IP} must be above INTERNAL_GW ${INTERNAL_GW}: the addresses reserved for the proxy and the Director run upwards from the gateway"
+  net=$(ipv4_to_int "${NETWORK_SUBNET%/*}")
+  bits=${NETWORK_SUBNET#*/}
+  last=$((net | (0xFFFFFFFF >> bits))) # the broadcast address
+
+  if [ "$ip" -eq $((gw + 1)) ]; then PROXY_IP=$((gw + 2)); else PROXY_IP=$((gw + 1)); fi
+  high=$((ip > PROXY_IP ? ip : PROXY_IP))
+  static=$((ip + 24))
+  if [ "$static" -le "$high" ] || [ "$static" -ge "$last" ]; then
+    static=$((high + 1))
+  fi
+  [ "$static" -lt "$last" ] \
+    || die "NETWORK_SUBNET ${NETWORK_SUBNET} has no room for the proxy, the Director at ${INTERNAL_IP} and a static IP above them; use a larger subnet or a lower INTERNAL_IP"
+
+  RESERVED="$(int_to_ipv4 $((gw + 1)))"
+  [ "$high" -eq $((gw + 1)) ] || RESERVED="${RESERVED}-$(int_to_ipv4 "$high")"
+  PROXY_IP=$(int_to_ipv4 "$PROXY_IP")
+  STATIC_IP=$(int_to_ipv4 "$static")
 }
 
 cidr_contains() {
@@ -831,18 +881,11 @@ EOF
 # docker/cloud-config.yml is written for the default 10.245.0.0/16 layout. Derive
 # its addresses from what this run actually uses -- an overridden or adopted
 # subnet, gateway or Director IP -- so deployments allocate inside the Docker
-# network and never hand out the Director's own address. With the defaults this
-# reproduces the tracked file: reserved from just past the gateway up to the
-# Director, and the static IP 24 above it.
+# network and never hand out the Director's or the proxy's address. With the
+# defaults this reproduces the tracked file; see network_layout.
 write_cloud_config_opsfile() {
-  local path="${WORK_DIR}/cloud-config-network.yml" gw ip reserved
-  gw=$(ipv4_to_int "$INTERNAL_GW")
-  ip=$(ipv4_to_int "$INTERNAL_IP")
-  if [ "$ip" -gt $((gw + 1)) ]; then
-    reserved="$(int_to_ipv4 $((gw + 1)))-${INTERNAL_IP}"
-  else
-    reserved=$INTERNAL_IP
-  fi
+  local path="${WORK_DIR}/cloud-config-network.yml"
+  network_layout
   cat > "$path" <<EOF
 # Generated by docker/create-env. Not checked in -- tests/run-checks.sh
 # interpolates every .yml in the repo.
@@ -854,10 +897,10 @@ write_cloud_config_opsfile() {
   value: ${INTERNAL_GW}
 - type: replace
   path: /networks/name=default/subnets/0/reserved
-  value: [${reserved}]
+  value: [${RESERVED}]
 - type: replace
   path: /networks/name=default/subnets/0/static
-  value: [$(int_to_ipv4 $((ip + 24)))]
+  value: [${STATIC_IP}]
 EOF
   echo "$path"
 }
@@ -867,8 +910,10 @@ update_cloud_config() {
   # -v network is not optional: the Director stores cloud configs verbatim, so
   # without it every create_vm looks for a Docker network literally named
   # ((network)).
+  local ops
+  ops=$(write_cloud_config_opsfile)
   bosh -n update-cloud-config "${bosh_deployment}/docker/cloud-config.yml" \
-    -o "$(write_cloud_config_opsfile)" -v "network=${NETWORK_NAME}"
+    -o "$ops" -v "network=${NETWORK_NAME}"
   say "uploaded with network=${NETWORK_NAME}"
 }
 
@@ -938,10 +983,14 @@ create() {
       warn "the pinned stemcell ${STEMCELL_URL#file://} is not on this machine; a real run would fail here"
     fi
     STEP "Would run"
+    # Assigned first, not substituted inline: network_layout's die would only
+    # exit the $( ) subshell, and the dry run would print an empty -o and pass.
+    local cloud_config_ops
+    cloud_config_ops=$(write_cloud_config_opsfile)
     print_invocation create-env
     echo
     printf 'bosh update-cloud-config %s/docker/cloud-config.yml\n' "$bosh_deployment"
-    printf '  -o %s\n' "$(write_cloud_config_opsfile)"
+    printf '  -o %s\n' "$cloud_config_ops"
     printf '  -v network=%s\n' "$NETWORK_NAME"
     return 0
   fi

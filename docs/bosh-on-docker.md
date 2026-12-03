@@ -14,7 +14,12 @@ Nothing else, on macOS either. Docker runs inside a Linux VM there, and that
 VM's bridge networks are not routable from the host. Rather than a host route,
 which needs sudo, differs per Docker runtime and is gone after a reboot,
 `create-env` starts a small SOCKS5 proxy container, `bosh-net-socks5`, on the
-bridge and publishes it on `127.0.0.1:1080` (`PROXY_PORT` to change it). It sets
+bridge and publishes it on `127.0.0.1:1080` (`PROXY_PORT` to change it). It
+gets a fixed address just past the gateway, inside the block the cloud config
+reserves, so it can never take the Director's IP or one BOSH hands out. A
+proxy left on a different port or address is recreated, which leaves any other
+Director's `bosh.env` on that network pointing at a port nothing listens on, so
+keep `PROXY_PORT` the same for every Director on one network. It sets
 `BOSH_ALL_PROXY` for `create-env` and the steps after it, and `bosh.env` exports
 `BOSH_ALL_PROXY` and `CREDHUB_PROXY`, so `bosh`, `bosh ssh` and `credhub` all go
 through it. The container runs with `--restart unless-stopped`, so it comes
@@ -108,7 +113,8 @@ docker/create-env --help
   config `create-env` uploads follows those: its range, gateway, reserved
   addresses (just past the gateway up to the Director) and static IP are derived
   from them, so deployments allocate inside the Docker network. The defaults
-  reproduce `docker/cloud-config.yml` exactly. Changing any of them, or the
+  reproduce `docker/cloud-config.yml` exactly; a subnet too small to hold the
+  proxy, the Director and a static IP is refused before `create-env` runs. Changing any of them, or the
   Docker endpoint, under an existing Director is refused; `--destroy` first.
   `--var` also rejects the credentials `bosh.env` reads back out of `creds.yml`
   (`admin_password`, `credhub_admin_client_secret`, `mbus_bootstrap_password`

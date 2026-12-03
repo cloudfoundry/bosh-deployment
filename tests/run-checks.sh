@@ -200,6 +200,20 @@ for expected in 'range: 10.246.0.0/16' 'gateway: 10.246.0.1' '- 10.246.0.2-10.24
     || { echo "ERROR: moved cloud config is missing '${expected}':" >&2; echo "${moved_subnet}" >&2; exit 1; }
 done
 
+# Director+24 overflows a small subnet; the static IP has to stay inside it.
+small_subnet=$(NETWORK_SUBNET=10.245.0.0/27 create_env_cloud_config)
+echo "${small_subnet}" | grep -q -- '- 10.245.0.11' \
+  || { echo "ERROR: /27 cloud config did not fall back to an in-subnet static IP:" >&2; echo "${small_subnet}" >&2; exit 1; }
+# The proxy takes the address past the gateway, so a Director there pushes it up
+# one, and the reserved block has to cover both.
+low_director=$(INTERNAL_IP=10.245.0.2 create_env_cloud_config)
+echo "${low_director}" | grep -q -- '- 10.245.0.2-10.245.0.3' \
+  || { echo "ERROR: reserved block does not cover the proxy and a Director on .2:" >&2; echo "${low_director}" >&2; exit 1; }
+if (cd "${create_env_dir}" && NETWORK_SUBNET=10.245.0.0/28 INTERNAL_IP=10.245.0.14 "${create_env}" --dry-run) > /dev/null 2>&1; then
+  echo "ERROR: a subnet with no room for a static IP was accepted" >&2
+  exit 1
+fi
+
 echo "- the run record is private"
 record_mode=$(stat -c '%a' "${create_env_dir}/.create-env/run" 2> /dev/null \
   || stat -f '%Lp' "${create_env_dir}/.create-env/run")
