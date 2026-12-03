@@ -144,6 +144,42 @@ for expected in "-o ${custom_ops}" "-v custom_check=1"; do
   fi
 done
 
+echo "- caller -o files land after the script's generated ones"
+last_op=$(
+  cd "${create_env_dir}"
+  CREATE_ENV_OS=Linux CREATE_ENV_ARCH=x86_64 "${create_env}" --dry-run \
+    --stemcell https://example.com/my.tgz -o "${custom_ops}"
+)
+last_op=$(echo "${last_op}" | sed -n 's|^  -o ||p' | tail -1)
+[ "${last_op}" = "${custom_ops}" ] \
+  || { echo "ERROR: last ops file is '${last_op}', expected '${custom_ops}'" >&2; exit 1; }
+
+echo "- --var rejects the vars the script reads back"
+for reserved in internal_ip internal_gw internal_cidr network; do
+  if (cd "${create_env_dir}" && "${create_env}" --dry-run -v "${reserved}=x") > /dev/null 2>&1; then
+    echo "ERROR: --var ${reserved}=x was accepted" >&2
+    exit 1
+  fi
+done
+
+# The override ops file create wrote is replayed, not regenerated, so a local
+# --stemcell tarball that has since gone away does not block the teardown.
+echo "- --destroy does not need a local --stemcell tarball"
+local_stemcell="${tmp_file}.stemcell.tgz"
+echo stemcell > "${local_stemcell}"
+create_env_ops Linux x86_64 --stemcell "${local_stemcell}" > /dev/null
+rm -f "${local_stemcell}"
+(
+  cd "${create_env_dir}"
+  CREATE_ENV_OS=Linux CREATE_ENV_ARCH=x86_64 "${create_env}" --destroy --dry-run
+) > /dev/null || { echo "ERROR: --destroy failed once the --stemcell tarball was gone" >&2; exit 1; }
+
+echo "- the run record is private"
+record_mode=$(stat -c '%a' "${create_env_dir}/.create-env/run" 2> /dev/null \
+  || stat -f '%Lp' "${create_env_dir}/.create-env/run")
+[ "${record_mode}" = 600 ] \
+  || { echo "ERROR: .create-env/run is mode ${record_mode}, expected 600" >&2; exit 1; }
+
 # The script must never carry its own stemcell table -- CI bumps the ops files,
 # and create-env reads the pin back out of the interpolated manifest.
 echo "- stemcell pins come from the ops files"

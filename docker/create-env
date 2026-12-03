@@ -11,6 +11,11 @@
 # which under --silent means no error, no log path, just a non-zero status.
 set -Eeu -o pipefail
 
+# Everything this writes is private to the caller: the run record holds the raw
+# -v values, which can be passwords, and creds.yml, state.json and the --silent
+# log carry the Director's credentials.
+umask 077
+
 # With BOSH_TTY=true the CLI appends a decorative "Succeeded" line to *stdout*,
 # which silently corrupts everything this script captures with $( ) -- a CA cert
 # with a trailing "Succeeded" fails as "Parsing certificate 2: Missing PEM
@@ -121,10 +126,13 @@ Options:
   --bosh-release PATH   Use a local bosh release. A directory uses
                         local-bosh-release.yml (version: create); a .tgz uses
                         local-bosh-release-tarball.yml (version: latest).
-  -o, --ops-file FILE   Extra ops file, applied after everything above.
-                        Repeatable.
+  -o, --ops-file FILE   Extra ops file, applied after everything above,
+                        including --stemcell. Repeatable.
   -v, --var k=v         Extra variable, applied after everything above, so it
-                        overrides the script's own. Repeatable.
+                        overrides the script's own. Repeatable. internal_ip,
+                        internal_gw, internal_cidr and network are rejected:
+                        set INTERNAL_IP, INTERNAL_GW, NETWORK_SUBNET and
+                        NETWORK_NAME in the environment instead.
   --recreate            Pass --recreate to bosh create-env. Use this to recover
                         from an interrupted run that left the VM without a spec.
   --silent              Errors only on the terminal; everything else goes to
@@ -162,6 +170,23 @@ parse_args() {
       *)               usage >&2; die "unknown argument '$1'" ;;
     esac
   done
+  check_reserved_vars
+}
+
+# Vars the script reads back after create-env -- preflight checks the network
+# against them, bosh.env targets internal_ip, the cloud config names the network
+# -- so a -v override would deploy one thing and then talk to another.
+check_reserved_vars() {
+  local v key
+  for v in ${USER_VARS[@]+"${USER_VARS[@]}"}; do
+    key=${v%%=*}
+    case "$key" in
+      internal_ip)   die "set INTERNAL_IP=${v#*=} in the environment instead of -v ${key}; bosh.env and preflight read it too" ;;
+      internal_gw)   die "set INTERNAL_GW=${v#*=} in the environment instead of -v ${key}; preflight creates the network with it" ;;
+      internal_cidr) die "set NETWORK_SUBNET=${v#*=} in the environment instead of -v ${key}; preflight creates the network with it" ;;
+      network)       die "set NETWORK_NAME=${v#*=} in the environment instead of -v ${key}; preflight and the cloud config use it too" ;;
+    esac
+  done
 }
 
 # ---------------------------------------------------------------------------
@@ -190,7 +215,8 @@ resolute_rosetta_needed() {
 #   - use-resolute-rosetta.yml overrides only the stemcell, on top of
 #     use-resolute.yml.
 #
-# Everything the caller passes lands after all of it.
+# Everything the caller passes lands after all of it, including the ops files
+# the script generates.
 build_ops() {
   OPS_ARGS=()
   VAR_ARGS=()
@@ -236,17 +262,16 @@ build_ops() {
     -v "network=${NETWORK_NAME}"
   )
 
-  # After everything the script adds, so a caller can override any of it.
-  for f in ${USER_OPS[@]+"${USER_OPS[@]}"}; do
-    OPS_ARGS+=(-o "$(abspath "$f")")
-  done
-  for f in ${USER_VARS[@]+"${USER_VARS[@]}"}; do
-    VAR_ARGS+=(-v "$f")
-  done
-
-  # An explicit --stemcell wins over the ops files, including the rosetta one.
+  # An explicit --stemcell wins over the pinned ops files, including the
+  # rosetta one. --destroy replays the file create wrote rather than
+  # regenerating it, so tearing down does not need a local --stemcell tarball to
+  # still be where it was.
   if [ -n "$STEMCELL_OVERRIDE" ]; then
-    OPS_ARGS+=(-o "$(write_stemcell_opsfile "$STEMCELL_OVERRIDE" stemcell-override.yml)")
+    local override="${WORK_DIR}/stemcell-override.yml"
+    if ! $DESTROY || [ ! -f "$override" ]; then
+      write_stemcell_opsfile "$STEMCELL_OVERRIDE" stemcell-override.yml > /dev/null
+    fi
+    OPS_ARGS+=(-o "$override")
   fi
 
   # Point only the create-env/delete-env CPI at the client's socket. The
@@ -257,6 +282,14 @@ build_ops() {
   if [ -n "$CLIENT_DOCKER_HOST" ]; then
     OPS_ARGS+=(-o "$(write_bootstrap_cpi_opsfile)")
   fi
+
+  # After everything the script adds, so a caller can override any of it.
+  for f in ${USER_OPS[@]+"${USER_OPS[@]}"}; do
+    OPS_ARGS+=(-o "$(abspath "$f")")
+  done
+  for f in ${USER_VARS[@]+"${USER_VARS[@]}"}; do
+    VAR_ARGS+=(-v "$f")
+  done
 }
 
 write_bootstrap_cpi_opsfile() {
@@ -287,7 +320,11 @@ emit_array() {
   printf ' )\n'
 }
 
+# Written to a temporary file and moved into place, so the record is created
+# fresh under the umask above -- redirecting over an existing one would keep
+# whatever mode it already had.
 save_run_record() {
+  local target=$1
   {
     echo "# Written by docker/create-env. Read back by --destroy so the ops list"
     echo "# and vars cannot drift between create and delete. Do not edit."
@@ -309,7 +346,8 @@ save_run_record() {
     printf 'DOCKER_HOST_URI=%q\n' "$DOCKER_HOST_URI"
     emit_array USER_OPS ${USER_OPS[@]+"${USER_OPS[@]}"}
     emit_array USER_VARS ${USER_VARS[@]+"${USER_VARS[@]}"}
-  } > "$RUN_RECORD"
+  } > "${target}.tmp"
+  mv "${target}.tmp" "$target"
 }
 
 load_run_record() {
@@ -525,7 +563,8 @@ and let create-env make it, or set INTERNAL_IP and INTERNAL_GW to addresses insi
       squatter=$name
       break
     fi
-  done < <(docker ps --filter "network=${NETWORK_NAME}" --format '{{.Names}}')
+  # -a: a stopped container stays attached to the network and keeps its address.
+  done < <(docker ps -a --filter "network=${NETWORK_NAME}" --format '{{.Names}}')
   if [ -n "$squatter" ] && [ "$squatter" != "$(current_vm_cid)" ]; then
     die "${INTERNAL_IP} is already taken on the '${NETWORK_NAME}' network by container '${squatter}', which this deployment directory does not own.
 That is usually a Director created from another directory. Destroy it there
@@ -767,11 +806,19 @@ create() {
   # Written before the dry-run bails out, so `--destroy --dry-run` can render the
   # same ops list and tests/run-checks.sh can compare the two -- but never over a
   # record that describes a Director this directory already owns, because
-  # --destroy replays it to delete that Director.
-  if ! $DRY_RUN || [ ! -f "${PWD}/state.json" ]; then
-    save_run_record
+  # --destroy replays it to delete that Director. A real re-run stages its
+  # record and only promotes it once create-env has succeeded, so a failed
+  # update leaves --destroy able to delete the Director that is still there.
+  local pending=
+  if [ -f "${PWD}/state.json" ] && [ -f "$RUN_RECORD" ]; then
+    if $DRY_RUN; then
+      say "leaving ${RUN_RECORD#"${PWD}"/} alone: it records the Director this directory already owns"
+    else
+      pending="${RUN_RECORD}.pending"
+      save_run_record "$pending"
+    fi
   else
-    say "leaving ${RUN_RECORD#"${PWD}"/} alone: it records the Director this directory already owns"
+    save_run_record "$RUN_RECORD"
   fi
 
   if $DRY_RUN; then
@@ -786,6 +833,7 @@ create() {
   cache_stemcell
 
   do_create_env
+  [ -z "$pending" ] || mv "$pending" "$RUN_RECORD"
   write_env_file
   update_cloud_config
   upload_stemcell
@@ -855,6 +903,9 @@ main() {
 
   guard_repo
   mkdir -p "$WORK_DIR"
+  # mkdir -p leaves an existing directory's mode alone, and one from before the
+  # umask above may be world-readable.
+  chmod 700 "$WORK_DIR"
 
   if $DESTROY; then destroy; else create; fi
 }

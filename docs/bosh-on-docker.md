@@ -93,9 +93,14 @@ docker/create-env --help
 - `--stemcell URL_OR_PATH` overrides the stemcell the ops files pin, including
   the Apple Silicon auto-detection. Use it for "I just built a stemcell, use
   it", rather than editing a tracked ops file.
-- `-o FILE` and `--var k=v` are applied after everything the script adds, so
-  they override any of it. This is the escape hatch for anything there is no
-  flag for — a different `docker_host` for a remote TLS daemon, say.
+- `-o FILE` and `--var k=v` are applied after everything the script adds,
+  including the ops files it generates, so they override any of it. This is the
+  escape hatch for anything there is no flag for — a different `docker_host` for
+  a remote TLS daemon, say. The exceptions are `internal_ip`, `internal_gw`,
+  `internal_cidr` and `network`, which the script also uses outside the
+  manifest (to create the Docker network, write `bosh.env` and upload the cloud
+  config); `--var` rejects them, so set `INTERNAL_IP`, `INTERNAL_GW`,
+  `NETWORK_SUBNET` and `NETWORK_NAME` in the environment instead.
 - `--recreate` passes `--recreate` through to `bosh create-env`. See
   [Recovering from an interrupted create-env](#recovering-from-an-interrupted-create-env).
 - `--silent` puts everything but errors into `create-env.log` and prints the
