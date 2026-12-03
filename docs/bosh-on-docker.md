@@ -9,20 +9,24 @@ in CI.
 
 - A running Docker daemon
 - The `bosh` CLI (7.x)
-- **On macOS**, [`docker-mac-net-connect`](https://github.com/chipmk/docker-mac-net-connect)
-  running in the background:
 
-  ```bash
-  brew install chipmk/tap/docker-mac-net-connect
-  sudo brew services start chipmk/tap/docker-mac-net-connect
-  ```
+Nothing else, on macOS either. Docker runs inside a Linux VM there, and that
+VM's bridge networks are not routable from the host. Rather than a host route,
+which needs sudo, differs per Docker runtime and is gone after a reboot,
+`create-env` starts a small SOCKS5 proxy container, `bosh-net-socks5`, on the
+bridge and publishes it on `127.0.0.1:1080` (`PROXY_PORT` to change it). It sets
+`BOSH_ALL_PROXY` for `create-env` and the steps after it, and `bosh.env` exports
+`BOSH_ALL_PROXY` and `CREDHUB_PROXY`, so `bosh`, `bosh ssh` and `credhub` all go
+through it. The container runs with `--restart unless-stopped`, so it comes
+back with the Docker VM rather than needing a step after every reboot, and
+`--destroy` leaves it running for the next Director on the same network.
 
-  Docker runs inside a Linux VM on macOS, and that VM's bridge networks are not
-  routable from the host — so without it there is no IP-level access from the Mac
-  to any container, and everything after `create-env` times out against
-  `10.245.0.10`. `docker-mac-net-connect` opens a WireGuard tunnel into the VM
-  and adds host routes for the Docker subnets. `create-env` checks this by
-  pinging the bridge's gateway and warns if it does not answer. 
+Tools that do not honour those variables — a browser, or a plain `curl` to a
+deployed VM — still cannot reach `10.245.0.0/16` directly. If you need that,
+[`docker-mac-net-connect`](https://github.com/chipmk/docker-mac-net-connect)
+adds host routes for the Docker subnets. It looks for the daemon at
+`/var/run/docker.sock`, so under Colima that has to be a link to
+`~/.colima/default/docker.sock`, and `/var/run` is cleared on every boot.
 
 The Docker bridge network the Director and its VMs live on (`bosh-net`,
 `10.245.0.0/16`, gateway `10.245.0.1`) is created for you if it does not exist.
