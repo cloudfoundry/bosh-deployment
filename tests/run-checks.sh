@@ -150,7 +150,7 @@ last_op=$(
   CREATE_ENV_OS=Linux CREATE_ENV_ARCH=x86_64 "${create_env}" --dry-run \
     --stemcell https://example.com/my.tgz -o "${custom_ops}"
 )
-last_op=$(echo "${last_op}" | sed -n 's|^  -o ||p' | tail -1)
+last_op=$(echo "${last_op}" | sed -n '/^bosh create-env/,/^$/s|^  -o ||p' | tail -1)
 [ "${last_op}" = "${custom_ops}" ] \
   || { echo "ERROR: last ops file is '${last_op}', expected '${custom_ops}'" >&2; exit 1; }
 
@@ -173,6 +173,32 @@ rm -f "${local_stemcell}"
   cd "${create_env_dir}"
   CREATE_ENV_OS=Linux CREATE_ENV_ARCH=x86_64 "${create_env}" --destroy --dry-run
 ) > /dev/null || { echo "ERROR: --destroy failed once the --stemcell tarball was gone" >&2; exit 1; }
+
+echo "- --var rejects credentials bosh.env reads from creds.yml"
+if (cd "${create_env_dir}" && "${create_env}" --dry-run -v admin_password=x) > /dev/null 2>&1; then
+  echo "ERROR: --var admin_password=x was accepted" >&2
+  exit 1
+fi
+
+# The tracked cloud config is written for the defaults; the generated ops file
+# has to reproduce it exactly there, and follow an overridden subnet elsewhere.
+echo "- the cloud config follows the network settings"
+function create_env_cloud_config() {
+  local ops
+  ops=$(
+    cd "${create_env_dir}"
+    "${create_env}" --dry-run | sed -n '/^bosh update-cloud-config/,$s|^  -o ||p'
+  )
+  command bosh int docker/cloud-config.yml -o "${ops}" -v network=x --path /networks/name=default/subnets/0
+}
+default_subnet=$(command bosh int docker/cloud-config.yml -v network=x --path /networks/name=default/subnets/0)
+[ "$(create_env_cloud_config)" = "${default_subnet}" ] \
+  || { echo "ERROR: the generated cloud config differs from docker/cloud-config.yml with the defaults" >&2; exit 1; }
+moved_subnet=$(NETWORK_SUBNET=10.246.0.0/16 INTERNAL_GW=10.246.0.1 INTERNAL_IP=10.246.0.20 create_env_cloud_config)
+for expected in 'range: 10.246.0.0/16' 'gateway: 10.246.0.1' '- 10.246.0.2-10.246.0.20' '- 10.246.0.44'; do
+  echo "${moved_subnet}" | grep -q -- "${expected}" \
+    || { echo "ERROR: moved cloud config is missing '${expected}':" >&2; echo "${moved_subnet}" >&2; exit 1; }
+done
 
 echo "- the run record is private"
 record_mode=$(stat -c '%a' "${create_env_dir}/.create-env/run" 2> /dev/null \

@@ -104,7 +104,16 @@ docker/create-env --help
   `internal_cidr` and `network`, which the script also uses outside the
   manifest (to create the Docker network, write `bosh.env` and upload the cloud
   config); `--var` rejects them, so set `INTERNAL_IP`, `INTERNAL_GW`,
-  `NETWORK_SUBNET` and `NETWORK_NAME` in the environment instead.
+  `NETWORK_SUBNET` and `NETWORK_NAME` in the environment instead. The cloud
+  config `create-env` uploads follows those: its range, gateway, reserved
+  addresses (just past the gateway up to the Director) and static IP are derived
+  from them, so deployments allocate inside the Docker network. The defaults
+  reproduce `docker/cloud-config.yml` exactly. Changing any of them, or the
+  Docker endpoint, under an existing Director is refused; `--destroy` first.
+  `--var` also rejects the credentials `bosh.env` reads back out of `creds.yml`
+  (`admin_password`, `credhub_admin_client_secret`, `mbus_bootstrap_password`
+  and the CA-bearing certificates), because a `-v` value never lands there. Put
+  your own values in `creds.yml` before the first run instead.
 - `--recreate` passes `--recreate` through to `bosh create-env`. See
   [Recovering from an interrupted create-env](#recovering-from-an-interrupted-create-env).
 - `--silent` puts everything but errors into `create-env.log` and prints the

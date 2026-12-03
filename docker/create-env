@@ -27,8 +27,8 @@ export BOSH_TTY=false
 bosh_deployment="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # The Director's own address, the Docker bridge it lives on, and the socket the
-# CPI talks to. These match the range in docker/cloud-config.yml; change them
-# together or not at all.
+# CPI talks to. Overridable from the environment; the uploaded cloud config is
+# derived from these (write_cloud_config_opsfile), so they stay in agreement.
 NETWORK_NAME=${NETWORK_NAME:-bosh-net}
 NETWORK_SUBNET=${NETWORK_SUBNET:-10.245.0.0/16}
 INTERNAL_IP=${INTERNAL_IP:-10.245.0.10}
@@ -72,6 +72,11 @@ LOG_FILE="${PWD}/create-env.log"
 FLAVOR=default
 SILENT=false
 RECREATE=false
+# Where this run's record, and the --stemcell override that pairs with it, go:
+# straight into place (no Director here yet), staged until create-env succeeds
+# (re-running against an existing Director), or nowhere that --destroy reads
+# (a dry run against an existing Director). Set by create().
+RECORD_MODE=direct
 DRY_RUN=false
 DESTROY=false
 STEMCELL_OVERRIDE=
@@ -193,6 +198,12 @@ check_reserved_vars() {
       internal_gw)   die "set INTERNAL_GW=${v#*=} in the environment instead of -v ${key}; preflight creates the network with it" ;;
       internal_cidr) die "set NETWORK_SUBNET=${v#*=} in the environment instead of -v ${key}; preflight creates the network with it" ;;
       network)       die "set NETWORK_NAME=${v#*=} in the environment instead of -v ${key}; preflight and the cloud config use it too" ;;
+      # bosh.env reads these back out of creds.yml, and a -v value never lands
+      # there, so the Director would be configured with one and bosh.env would
+      # log in with the other.
+      admin_password | credhub_admin_client_secret | mbus_bootstrap_password \
+        | director_ssl | credhub_tls | uaa_ssl | mbus_bootstrap_ssl)
+        die "-v ${key} would not reach creds.yml, which bosh.env reads it from. Put it in ${PWD}/creds.yml before the first run instead." ;;
     esac
   done
 }
@@ -275,9 +286,15 @@ build_ops() {
   # regenerating it, so tearing down does not need a local --stemcell tarball to
   # still be where it was.
   if [ -n "$STEMCELL_OVERRIDE" ]; then
-    local override="${WORK_DIR}/stemcell-override.yml"
+    local name
+    case "$RECORD_MODE" in
+      pending) name=stemcell-override.pending.yml ;;
+      preview) name=stemcell-override.dry-run.yml ;;
+      *)       name=stemcell-override.yml ;;
+    esac
+    local override="${WORK_DIR}/${name}"
     if ! $DESTROY || [ ! -f "$override" ]; then
-      write_stemcell_opsfile "$STEMCELL_OVERRIDE" stemcell-override.yml > /dev/null
+      write_stemcell_opsfile "$STEMCELL_OVERRIDE" "$name" > /dev/null
     fi
     OPS_ARGS+=(-o "$override")
   fi
@@ -356,6 +373,22 @@ save_run_record() {
     emit_array USER_VARS ${USER_VARS[@]+"${USER_VARS[@]}"}
   } > "${target}.tmp"
   mv "${target}.tmp" "$target"
+}
+
+# The settings that decide which daemon and which address the Director lives on.
+# Changing one under an existing Director is not an update: create-env can make
+# a new VM somewhere the record does not describe, and if it then fails,
+# --destroy replays the old record and cannot reach it.
+check_record_matches() {
+  local var recorded diffs=
+  for var in DOCKER_HOST_URI CLIENT_DOCKER_HOST NETWORK_NAME NETWORK_SUBNET INTERNAL_IP INTERNAL_GW; do
+    # shellcheck source=/dev/null
+    recorded=$(. "$RUN_RECORD" && printf '%s' "${!var}")
+    [ "$recorded" = "${!var}" ] || diffs="${diffs}
+    ${var}: ${recorded:-(empty)} -> ${!var:-(empty)}"
+  done
+  [ -z "$diffs" ] || die "this directory's Director was created with different settings:${diffs}
+Run --destroy first, or put these back the way the Director was created."
 }
 
 load_run_record() {
@@ -542,8 +575,7 @@ and let create-env make it, or set INTERNAL_IP and INTERNAL_GW to addresses insi
       fi
       # Otherwise adopt it rather than carry on with a netmask that disagrees
       # with the bridge the Director is actually on.
-      say "docker network '${NETWORK_NAME}' already exists as ${subnet}; using that as internal_cidr instead of ${NETWORK_SUBNET}"
-      warn "'${NETWORK_NAME}' is ${subnet}, which differs from docker/cloud-config.yml's 10.245.0.0/16 range. The Director allocates from the bottom of that range, so a narrower subnet works until it hands out an address Docker's does not contain. Recreate the network to match."
+      say "docker network '${NETWORK_NAME}' already exists as ${subnet}; using that as internal_cidr and the cloud config's range instead of ${NETWORK_SUBNET}"
       NETWORK_SUBNET=$subnet
     else
       say "docker network '${NETWORK_NAME}': ${subnet}"
@@ -636,6 +668,10 @@ ipv4_to_int() {
     '' | *[!0-9]*) return 1 ;;
   esac
   echo $(((o1 << 24) + (o2 << 16) + (o3 << 8) + o4))
+}
+
+int_to_ipv4() {
+  echo "$((($1 >> 24) & 255)).$((($1 >> 16) & 255)).$((($1 >> 8) & 255)).$(($1 & 255))"
 }
 
 cidr_contains() {
@@ -792,13 +828,47 @@ EOF
   bosh env
 }
 
+# docker/cloud-config.yml is written for the default 10.245.0.0/16 layout. Derive
+# its addresses from what this run actually uses -- an overridden or adopted
+# subnet, gateway or Director IP -- so deployments allocate inside the Docker
+# network and never hand out the Director's own address. With the defaults this
+# reproduces the tracked file: reserved from just past the gateway up to the
+# Director, and the static IP 24 above it.
+write_cloud_config_opsfile() {
+  local path="${WORK_DIR}/cloud-config-network.yml" gw ip reserved
+  gw=$(ipv4_to_int "$INTERNAL_GW")
+  ip=$(ipv4_to_int "$INTERNAL_IP")
+  if [ "$ip" -gt $((gw + 1)) ]; then
+    reserved="$(int_to_ipv4 $((gw + 1)))-${INTERNAL_IP}"
+  else
+    reserved=$INTERNAL_IP
+  fi
+  cat > "$path" <<EOF
+# Generated by docker/create-env. Not checked in -- tests/run-checks.sh
+# interpolates every .yml in the repo.
+- type: replace
+  path: /networks/name=default/subnets/0/range
+  value: ${NETWORK_SUBNET}
+- type: replace
+  path: /networks/name=default/subnets/0/gateway
+  value: ${INTERNAL_GW}
+- type: replace
+  path: /networks/name=default/subnets/0/reserved
+  value: [${reserved}]
+- type: replace
+  path: /networks/name=default/subnets/0/static
+  value: [$(int_to_ipv4 $((ip + 24)))]
+EOF
+  echo "$path"
+}
+
 update_cloud_config() {
   STEP "Uploading the cloud config"
   # -v network is not optional: the Director stores cloud configs verbatim, so
   # without it every create_vm looks for a Docker network literally named
   # ((network)).
   bosh -n update-cloud-config "${bosh_deployment}/docker/cloud-config.yml" \
-    -v "network=${NETWORK_NAME}"
+    -o "$(write_cloud_config_opsfile)" -v "network=${NETWORK_NAME}"
   say "uploaded with network=${NETWORK_NAME}"
 }
 
@@ -823,7 +893,9 @@ update_runtime_config() {
 create() {
 
   if $SILENT; then
-    : > "$LOG_FILE"
+    # Removed rather than truncated, so it is recreated under the umask: a
+    # truncated file keeps its old mode, and this log can hold -v values.
+    rm -f "$LOG_FILE"
     exec >> "$LOG_FILE" 2>&1
     echo "non-error output for this run only; see the terminal for failures" >&4
   fi
@@ -835,6 +907,11 @@ create() {
   # subnet, both of which build_ops bakes into the ops files and vars. Skipped
   # for --dry-run, which promises to touch neither Docker nor the network.
   $DRY_RUN || preflight
+
+  if [ -f "${PWD}/state.json" ] && [ -f "$RUN_RECORD" ]; then
+    if $DRY_RUN; then RECORD_MODE=preview; else RECORD_MODE=pending; fi
+  fi
+  [ "$RECORD_MODE" != pending ] || check_record_matches
 
   STEP "Rendering the deployment"
   build_ops
@@ -850,17 +927,11 @@ create() {
   # --destroy replays it to delete that Director. A real re-run stages its
   # record and only promotes it once create-env has succeeded, so a failed
   # update leaves --destroy able to delete the Director that is still there.
-  local pending=
-  if [ -f "${PWD}/state.json" ] && [ -f "$RUN_RECORD" ]; then
-    if $DRY_RUN; then
-      say "leaving ${RUN_RECORD#"${PWD}"/} alone: it records the Director this directory already owns"
-    else
-      pending="${RUN_RECORD}.pending"
-      save_run_record "$pending"
-    fi
-  else
-    save_run_record "$RUN_RECORD"
-  fi
+  case "$RECORD_MODE" in
+    preview) say "leaving ${RUN_RECORD#"${PWD}"/} alone: it records the Director this directory already owns" ;;
+    pending) save_run_record "${RUN_RECORD}.pending" ;;
+    *)       save_run_record "$RUN_RECORD" ;;
+  esac
 
   if $DRY_RUN; then
     if [ "${STEMCELL_URL#file://}" != "$STEMCELL_URL" ] && [ ! -f "${STEMCELL_URL#file://}" ]; then
@@ -868,13 +939,22 @@ create() {
     fi
     STEP "Would run"
     print_invocation create-env
+    echo
+    printf 'bosh update-cloud-config %s/docker/cloud-config.yml\n' "$bosh_deployment"
+    printf '  -o %s\n' "$(write_cloud_config_opsfile)"
+    printf '  -v network=%s\n' "$NETWORK_NAME"
     return 0
   fi
 
   cache_stemcell
 
   do_create_env
-  [ -z "$pending" ] || mv "$pending" "$RUN_RECORD"
+  if [ "$RECORD_MODE" = pending ]; then
+    mv "${RUN_RECORD}.pending" "$RUN_RECORD"
+    if [ -f "${WORK_DIR}/stemcell-override.pending.yml" ]; then
+      mv "${WORK_DIR}/stemcell-override.pending.yml" "${WORK_DIR}/stemcell-override.yml"
+    fi
+  fi
   write_env_file
   update_cloud_config
   upload_stemcell
