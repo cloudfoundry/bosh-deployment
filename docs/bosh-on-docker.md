@@ -13,18 +13,17 @@ in CI.
 Nothing else, on macOS either. Docker runs inside a Linux VM there, and that
 VM's bridge networks are not routable from the host. Rather than a host route,
 which needs sudo, differs per Docker runtime and is gone after a reboot,
-`create-env` starts a small SOCKS5 proxy container, `bosh-net-socks5`, on the
-bridge and publishes it on `127.0.0.1:1080` (`PROXY_PORT` to change it). It
-gets a fixed address just past the gateway, inside the block the cloud config
-reserves, so it can never take the Director's IP or one BOSH hands out. A
-proxy left on a different port or address is recreated, which leaves any other
-Director's `bosh-env` on that network pointing at a port nothing listens on, so
-keep `PROXY_PORT` the same for every Director on one network. It sets
-`BOSH_ALL_PROXY` for `create-env` and the steps after it, and `bosh-env` exports
-`BOSH_ALL_PROXY` and `CREDHUB_PROXY`, so `bosh`, `bosh ssh` and `credhub` all go
-through it. The container runs with `--restart unless-stopped`, so it comes
-back with the Docker VM rather than needing a step after every reboot, and
-`--destroy` leaves it running for the next Director on the same network.
+`create-env` starts a small SOCKS5 proxy container for the environment, named
+after its network (`bosh-net-socks5`), and publishes it on the first free
+loopback port from `127.0.0.1:1080` (`PROXY_PORT` to choose one). The port is
+recorded with the rest of the run, and the proxy gets a fixed address just past
+the gateway, inside the block the cloud config reserves, so it can never take
+the Director's IP or one BOSH hands out. `create-env` sets `BOSH_ALL_PROXY` for
+itself and the steps after it, and `bosh-env` exports `BOSH_ALL_PROXY` and
+`CREDHUB_PROXY`, so `bosh`, `bosh ssh` and `credhub` all go through it. The
+container runs with `--restart unless-stopped` on a pinned port, so it comes
+back with the Docker VM rather than needing a step after every reboot.
+`--destroy` removes it along with the Director.
 
 Tools that do not honour those variables — a browser, or a plain `curl` to a
 deployed VM — still cannot reach `10.245.0.0/16` directly. If you need that,
@@ -35,6 +34,14 @@ adds host routes for the Docker subnets. It looks for the daemon at
 
 The Docker bridge network the Director and its VMs live on (`bosh-net`,
 `10.245.0.0/16`, gateway `10.245.0.1`) is created for you if it does not exist.
+It holds one Director: a second would upload a cloud config allocating from the
+same range, so `create-env` refuses a network that already has containers on
+it. For another environment alongside the first, give it its own network and
+subnet — the gateway and Director IP follow the subnet (`.1` and `.10`):
+
+```bash
+NETWORK_NAME=bosh-net-2 NETWORK_SUBNET=10.246.0.0/16 /path/to/bosh-deployment/docker/create-env
+```
 
 ## Deploy the Director
 
@@ -80,7 +87,8 @@ now describe a Director that no longer exists. `bosh delete-env` removes
 images behind the Director's stemcells — each `bosh upload-stemcell` imports
 one into the same daemon, and they outlive `delete-env`. Only the images the
 Director itself reports are removed, so stemcells imported by Ops Manager's
-`dev-docker` or another Director stay. If the Director does not answer — it is
+`dev-docker` or another Director stay. On macOS the environment's proxy
+container goes too. If the Director does not answer — it is
 not running, say — `--destroy` warns and leaves them; remove them with
 `docker rmi`. The stemcell tarball stays too, so recreating in the same
 directory does not re-download ~1GB — unless it came from a remote `--stemcell`

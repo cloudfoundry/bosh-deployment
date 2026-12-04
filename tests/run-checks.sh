@@ -200,6 +200,14 @@ for expected in 'range: 10.246.0.0/16' 'gateway: 10.246.0.1' '- 10.246.0.2-10.24
     || { echo "ERROR: moved cloud config is missing '${expected}':" >&2; echo "${moved_subnet}" >&2; exit 1; }
 done
 
+# A second environment should need only its own network and subnet.
+echo "- NETWORK_SUBNET alone moves the Director and gateway with it"
+subnet_only=$(cd "${create_env_dir}" && NETWORK_SUBNET=10.246.0.0/16 "${create_env}" --dry-run)
+for expected in '-v internal_ip=10.246.0.10' '-v internal_gw=10.246.0.1' '-v internal_cidr=10.246.0.0/16'; do
+  echo "${subnet_only}" | grep -q -- "${expected}" \
+    || { echo "ERROR: NETWORK_SUBNET alone did not render '${expected}'" >&2; exit 1; }
+done
+
 # Director+24 overflows a small subnet; the static IP has to stay inside it.
 small_subnet=$(NETWORK_SUBNET=10.245.0.0/27 create_env_cloud_config)
 echo "${small_subnet}" | grep -q -- '- 10.245.0.11' \

@@ -31,8 +31,10 @@ bosh_deployment="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 # derived from these (write_cloud_config_opsfile), so they stay in agreement.
 NETWORK_NAME=${NETWORK_NAME:-bosh-net}
 NETWORK_SUBNET=${NETWORK_SUBNET:-10.245.0.0/16}
-INTERNAL_IP=${INTERNAL_IP:-10.245.0.10}
-INTERNAL_GW=${INTERNAL_GW:-10.245.0.1}
+# Default to .1 and .10 of NETWORK_SUBNET (network_defaults), so a second
+# environment needs only NETWORK_NAME and NETWORK_SUBNET.
+INTERNAL_IP=${INTERNAL_IP:-}
+INTERNAL_GW=${INTERNAL_GW:-}
 DIRECTOR_NAME=${DIRECTOR_NAME:-bosh-docker}
 # The daemon-side path, not the client's DOCKER_HOST. docker/unix-sock.yml
 # bind-mounts this into the Director's container, and the CPI strips the
@@ -44,10 +46,10 @@ DOCKER_HOST_URI=${DOCKER_HOST_URI:-unix:///var/run/docker.sock}
 # macOS only. Docker's bridge lives inside a Linux VM the Mac cannot route to,
 # so instead of a host route (sudo, per runtime, gone after a reboot) a SOCKS5
 # proxy container sits on the bridge with its port published on loopback, and
-# every bosh call goes through it via BOSH_ALL_PROXY.
-PROXY_PORT=${PROXY_PORT:-1080}
+# every bosh call goes through it via BOSH_ALL_PROXY. One per environment, named
+# after its network; empty PROXY_PORT means the first free port from 1080.
+PROXY_PORT=${PROXY_PORT:-}
 PROXY_IMAGE=${PROXY_IMAGE:-alpine:3}
-PROXY_CONTAINER="${NETWORK_NAME}-socks5"
 
 # Where the CLI on *this* machine reaches the daemon, which is not the same
 # thing. bosh create-env runs a CPI locally to build the Director's container,
@@ -369,9 +371,8 @@ save_run_record() {
     printf 'INTERNAL_GW=%q\n' "$INTERNAL_GW"
     printf 'DIRECTOR_NAME=%q\n' "$DIRECTOR_NAME"
     printf 'DOCKER_HOST_URI=%q\n' "$DOCKER_HOST_URI"
-    # The proxy is shared by every Director on the network, and ensure_proxy
-    # recreates one on the wrong port -- so a flagless --destroy has to ask for
-    # the port this Director was created with, not the default.
+    # Picked at create time, so --destroy recreates the proxy on the same port
+    # if it is not running.
     printf 'PROXY_PORT=%q\n' "$PROXY_PORT"
     emit_array USER_OPS ${USER_OPS[@]+"${USER_OPS[@]}"}
     emit_array USER_VARS ${USER_VARS[@]+"${USER_VARS[@]}"}
@@ -590,6 +591,23 @@ and let create-env make it, or set INTERNAL_IP and INTERNAL_GW to addresses insi
       --subnet="$NETWORK_SUBNET" --gateway="$INTERNAL_GW" "$NETWORK_NAME" > /dev/null
   fi
 
+  # One Director per network. A second one would upload a cloud config
+  # allocating from the same range, so the two would hand their VMs the same
+  # addresses -- a failure that surfaces much later and far from here. Only on
+  # a first create: on a re-run the containers are this Director's own VMs.
+  if [ ! -f "${PWD}/state.json" ]; then
+    local others
+    others=$(docker ps -a --filter "network=${NETWORK_NAME}" --format '{{.Names}}' \
+      | grep -v -x -F "$(proxy_container)" || true)
+    if [ -n "$others" ]; then
+      die "docker network '${NETWORK_NAME}' already has containers on it, so another Director probably lives there: ${others//$'\n'/, }
+Two Directors on one network hand their VMs the same addresses. Destroy that
+one first, or give this one its own network, for example:
+
+    NETWORK_NAME=bosh-net-2 NETWORK_SUBNET=10.246.0.0/16 $0"
+    fi
+  fi
+
   # A Director already sitting on our IP -- typically one created from a
   # different deployment directory -- otherwise surfaces as a create_vm failure
   # deep in the CPI ("failed to set up container networking: Address already in
@@ -623,40 +641,63 @@ use_proxy() {
   [ "$HOST_OS" = Darwin ]
 }
 
+proxy_container() {
+  echo "${NETWORK_NAME}-socks5"
+}
+
+# The first port from 1080 that nothing on this machine listens on and no
+# container -- running or not -- has claimed. Pinned explicitly when the proxy
+# is created: an unpinned publish gets a new ephemeral port every time Docker
+# restarts the container, which would leave bosh-env pointing at nothing after
+# a reboot.
+free_proxy_port() {
+  local claimed port
+  # shellcheck disable=SC2016 # a Go template, not shell
+  claimed=$(docker ps -aq | xargs docker inspect \
+    -f '{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}{{.HostPort}} {{end}}{{end}}' 2> /dev/null || true)
+  for ((port = 1080; port < 1180; port++)); do
+    case " ${claimed//$'\n'/ } " in *" ${port} "*) continue ;; esac
+    nc -z 127.0.0.1 "$port" > /dev/null 2>&1 && continue
+    echo "$port"
+    return 0
+  done
+  die "no free port for the SOCKS5 proxy between 1080 and 1179; set PROXY_PORT"
+}
+
 # Dante from Alpine rather than a third-party SOCKS image. The config is written
 # inside the container, not bind-mounted: Colima only shares $HOME into its VM,
 # so a bind source anywhere else arrives empty. --restart unless-stopped brings
 # it back with the Docker VM after a reboot, and the `command -v` guard keeps
 # that restart from needing the network.
 #
-# Reused only while it matches what this run wants: a proxy left publishing
-# another port would have bosh-env point at nothing, and one without a fixed
-# address would let Docker hand it the lowest free IP on the network -- the
-# Director's, if INTERNAL_IP is low, or one BOSH later gives a deployment VM.
+# Reused when it is on the right address, adopting whatever port it already
+# publishes -- it is this environment's own, from an earlier run here. Recreated
+# when it is not running, sits on another address (Docker would otherwise give
+# it the lowest free IP: the Director's, if INTERNAL_IP is low, or one BOSH
+# later hands a deployment VM), or an explicit PROXY_PORT asks for another port.
 ensure_proxy() {
   use_proxy || return 0
   network_layout
-  local running ip port
-  running=$(docker inspect -f '{{.State.Running}}' "$PROXY_CONTAINER" 2> /dev/null || true)
+  local name running ip port
+  name=$(proxy_container)
+  running=$(docker inspect -f '{{.State.Running}}' "$name" 2> /dev/null || true)
   if [ "$running" = true ]; then
     ip=$(docker inspect -f "{{(index .NetworkSettings.Networks \"${NETWORK_NAME}\").IPAddress}}" \
-      "$PROXY_CONTAINER" 2> /dev/null || true)
-    port=$(docker port "$PROXY_CONTAINER" 1080/tcp 2> /dev/null | head -1 || true)
-    # --destroy only needs some working route in, and the proxy may since have
-    # been moved to the port another Director's bosh-env uses -- so take the
-    # one it already publishes rather than recreate it out from under them.
-    if $DESTROY && [ "$ip" = "$PROXY_IP" ] && [ "${port%:*}" = 127.0.0.1 ]; then
+      "$name" 2> /dev/null || true)
+    port=$(docker port "$name" 1080/tcp 2> /dev/null | head -1 || true)
+    if [ "$ip" = "$PROXY_IP" ] && [ "${port%:*}" = 127.0.0.1 ] \
+      && { [ -z "$PROXY_PORT" ] || $DESTROY || [ "${port##*:}" = "$PROXY_PORT" ]; }; then
       PROXY_PORT=${port##*:}
-    fi
-    if [ "$ip" != "$PROXY_IP" ] || [ "$port" != "127.0.0.1:${PROXY_PORT}" ]; then
-      say "recreating '${PROXY_CONTAINER}': it is on ${ip:-no address} publishing ${port:-nothing}, wanted ${PROXY_IP} publishing 127.0.0.1:${PROXY_PORT}"
+    else
+      say "recreating '${name}': it is on ${ip:-no address} publishing ${port:-nothing}"
       running=false
     fi
   fi
   if [ "$running" != true ]; then
-    docker rm -f "$PROXY_CONTAINER" > /dev/null 2>&1 || true
-    say "starting SOCKS5 proxy '${PROXY_CONTAINER}' (${PROXY_IP}) on 127.0.0.1:${PROXY_PORT}, so this Mac can reach ${NETWORK_NAME}"
-    docker run --detach --name "$PROXY_CONTAINER" --restart unless-stopped \
+    docker rm -f "$name" > /dev/null 2>&1 || true
+    [ -n "$PROXY_PORT" ] || PROXY_PORT=$(free_proxy_port)
+    say "starting SOCKS5 proxy '${name}' (${PROXY_IP}) on 127.0.0.1:${PROXY_PORT}, so this Mac can reach ${NETWORK_NAME}"
+    docker run --detach --name "$name" --restart unless-stopped \
       --network "$NETWORK_NAME" --ip "$PROXY_IP" --publish "127.0.0.1:${PROXY_PORT}:1080" \
       "$PROXY_IMAGE" sh -c '
 command -v sockd > /dev/null || apk add --no-cache -q dante-server
@@ -676,10 +717,10 @@ exec sockd -f /etc/sockd.conf' > /dev/null
 
   local i
   for ((i = 0; i < 60; i++)); do
-    docker logs "$PROXY_CONTAINER" 2>&1 | grep -q 'running' && break
+    docker logs "$name" 2>&1 | grep -q 'running' && break
     sleep 1
   done
-  [ "$i" -lt 60 ] || die "SOCKS5 proxy '${PROXY_CONTAINER}' did not start; see: docker logs ${PROXY_CONTAINER}"
+  [ "$i" -lt 60 ] || die "SOCKS5 proxy '${name}' did not start; see: docker logs ${name}"
 
   export BOSH_ALL_PROXY="socks5://127.0.0.1:${PROXY_PORT}"
   say "bosh traffic to ${NETWORK_NAME} goes through ${BOSH_ALL_PROXY}"
@@ -1108,14 +1149,27 @@ destroy() {
 
   remove_stemcell_images "$stemcell_cids"
 
+  # The proxy is this environment's alone; nothing else needs it now.
+  if use_proxy && docker rm -f "$(proxy_container)" > /dev/null 2>&1; then
+    say "removed SOCKS5 proxy '$(proxy_container)'"
+  fi
+
   STEP "Done"
-  say "Director deleted. creds.yml, bosh-env, ${WORK_DIR##*/}/ and the Director's stemcell images removed, and delete-env took state.json with it. The stemcell tarball is still here, so recreating in this directory will not re-download it."
+  say "Director deleted. creds.yml, bosh-env, ${WORK_DIR##*/}/, the Director's stemcell images and its proxy removed, and delete-env took state.json with it. The stemcell tarball is still here, so recreating in this directory will not re-download it."
   return 0
+}
+
+network_defaults() {
+  local net
+  net=$(ipv4_to_int "${NETWORK_SUBNET%/*}") || die "NETWORK_SUBNET '${NETWORK_SUBNET}' is not an IPv4 CIDR"
+  INTERNAL_GW=${INTERNAL_GW:-$(int_to_ipv4 $((net + 1)))}
+  INTERNAL_IP=${INTERNAL_IP:-$(int_to_ipv4 $((net + 10)))}
 }
 
 main() {
   parse_args "$@"
   trap 'on_err $? "$BASH_COMMAND"' ERR
+  network_defaults
 
   guard_repo
   mkdir -p "$WORK_DIR"
