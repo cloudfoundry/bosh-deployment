@@ -1021,6 +1021,32 @@ create() {
   return 0
 }
 
+# The Docker images behind the Director's own stemcells, one CID per line. Every
+# `bosh upload-stemcell` imports one into the same daemon, and delete-env only
+# removes the container, so they would otherwise pile up. Read from the Director
+# rather than matched by name: Ops Manager's dev-docker and other Directors
+# import into the same bosh.io/stemcells repository, and those are not ours.
+director_stemcell_cids() {
+  [ -f "${PWD}/bosh.env" ] || return 1
+  local json
+  # shellcheck source=/dev/null
+  json=$(. "${PWD}/bosh.env" > /dev/null 2>&1 && bosh stemcells --json 2> /dev/null) || return 1
+  echo "$json" | sed -n 's/.*"cid": *"\([^"]*\)".*/\1/p'
+}
+
+remove_stemcell_images() {
+  local cid
+  while read -r cid; do
+    [ -n "$cid" ] || continue
+    docker image inspect "$cid" > /dev/null 2>&1 || continue
+    if docker rmi "$cid" > /dev/null 2>&1; then
+      say "removed stemcell image ${cid}"
+    else
+      warn "could not remove stemcell image ${cid}; see: docker rmi ${cid}"
+    fi
+  done <<< "$1"
+}
+
 destroy() {
   load_run_record
 
@@ -1040,6 +1066,13 @@ destroy() {
   STEP "Deleting the Director"
   drop_all_proxy
   ensure_proxy
+
+  # Asked before delete-env, while there is still a Director to answer.
+  local stemcell_cids=
+  if ! stemcell_cids=$(director_stemcell_cids); then
+    warn "could not list the Director's stemcells, so their Docker images stay; remove them yourself with docker rmi"
+  fi
+
   local extra=(--tty)
   bosh delete-env "${bosh_deployment}/bosh.yml" \
     --state "${PWD}/state.json" \
@@ -1063,8 +1096,10 @@ destroy() {
   # gone. The stemcell tarball lives in $PWD, not in here, so it survives.
   rm -rf "$WORK_DIR"
 
+  remove_stemcell_images "$stemcell_cids"
+
   STEP "Done"
-  say "Director deleted. creds.yml, bosh.env and ${WORK_DIR##*/}/ removed, and delete-env took state.json with it. The stemcell tarball is still here, so recreating in this directory will not re-download it."
+  say "Director deleted. creds.yml, bosh.env, ${WORK_DIR##*/}/ and the Director's stemcell images removed, and delete-env took state.json with it. The stemcell tarball is still here, so recreating in this directory will not re-download it."
   return 0
 }
 

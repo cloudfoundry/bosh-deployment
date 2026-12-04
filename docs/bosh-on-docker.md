@@ -76,7 +76,11 @@ To tear it down, from the same directory:
 deletes with exactly what the create built — no flags to remember, and no list
 to keep in sync. It removes `creds.yml` and `bosh.env` afterwards, because both
 now describe a Director that no longer exists. `bosh delete-env` removes
-`state.json` itself once the deployment is gone. The stemcell tarball stays, so
+`state.json` itself once the deployment is gone. It also removes the Docker
+images behind the Director's stemcells — each `bosh upload-stemcell` imports
+one into the same daemon, and they outlive `delete-env`. Only the images the
+Director itself reports are removed, so stemcells imported by Ops Manager's
+`dev-docker` or another Director stay. The stemcell tarball stays too, so
 recreating in the same directory does not re-download ~1GB.
 
 ### Flags
