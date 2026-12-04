@@ -209,8 +209,9 @@ echo "${small_subnet}" | grep -q -- '- 10.245.0.11' \
 low_director=$(INTERNAL_IP=10.245.0.2 create_env_cloud_config)
 echo "${low_director}" | grep -q -- '- 10.245.0.2-10.245.0.3' \
   || { echo "ERROR: reserved block does not cover the proxy and a Director on .2:" >&2; echo "${low_director}" >&2; exit 1; }
-if (cd "${create_env_dir}" && NETWORK_SUBNET=10.245.0.0/28 INTERNAL_IP=10.245.0.14 "${create_env}" --dry-run) > /dev/null 2>&1; then
-  echo "ERROR: a subnet with no room for a static IP was accepted" >&2
+if (cd "${create_env_dir}" && NETWORK_SUBNET=10.245.0.0/28 INTERNAL_IP=10.245.0.14 "${create_env}" --dry-run) 2>&1 \
+  | grep -q 'has no room'; then :; else
+  echo "ERROR: a subnet with no room for a static IP was not refused by the layout check" >&2
   exit 1
 fi
 

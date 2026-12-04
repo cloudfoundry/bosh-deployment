@@ -369,6 +369,10 @@ save_run_record() {
     printf 'INTERNAL_GW=%q\n' "$INTERNAL_GW"
     printf 'DIRECTOR_NAME=%q\n' "$DIRECTOR_NAME"
     printf 'DOCKER_HOST_URI=%q\n' "$DOCKER_HOST_URI"
+    # The proxy is shared by every Director on the network, and ensure_proxy
+    # recreates one on the wrong port -- so a flagless --destroy has to ask for
+    # the port this Director was created with, not the default.
+    printf 'PROXY_PORT=%q\n' "$PROXY_PORT"
     emit_array USER_OPS ${USER_OPS[@]+"${USER_OPS[@]}"}
     emit_array USER_VARS ${USER_VARS[@]+"${USER_VARS[@]}"}
   } > "${target}.tmp"

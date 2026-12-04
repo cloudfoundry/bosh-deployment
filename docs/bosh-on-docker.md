@@ -80,8 +80,11 @@ now describe a Director that no longer exists. `bosh delete-env` removes
 images behind the Director's stemcells — each `bosh upload-stemcell` imports
 one into the same daemon, and they outlive `delete-env`. Only the images the
 Director itself reports are removed, so stemcells imported by Ops Manager's
-`dev-docker` or another Director stay. The stemcell tarball stays too, so
-recreating in the same directory does not re-download ~1GB.
+`dev-docker` or another Director stay. If the Director does not answer — it is
+not running, say — `--destroy` warns and leaves them; remove them with
+`docker rmi`. The stemcell tarball stays too, so recreating in the same
+directory does not re-download ~1GB — unless it came from a remote `--stemcell`
+with no sha1 to check the cached copy against.
 
 ### Flags
 
