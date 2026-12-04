@@ -642,6 +642,12 @@ ensure_proxy() {
     ip=$(docker inspect -f "{{(index .NetworkSettings.Networks \"${NETWORK_NAME}\").IPAddress}}" \
       "$PROXY_CONTAINER" 2> /dev/null || true)
     port=$(docker port "$PROXY_CONTAINER" 1080/tcp 2> /dev/null | head -1 || true)
+    # --destroy only needs some working route in, and the proxy may since have
+    # been moved to the port another Director's bosh-env uses -- so take the
+    # one it already publishes rather than recreate it out from under them.
+    if $DESTROY && [ "$ip" = "$PROXY_IP" ] && [ "${port%:*}" = 127.0.0.1 ]; then
+      PROXY_PORT=${port##*:}
+    fi
     if [ "$ip" != "$PROXY_IP" ] || [ "$port" != "127.0.0.1:${PROXY_PORT}" ]; then
       say "recreating '${PROXY_CONTAINER}': it is on ${ip:-no address} publishing ${port:-nothing}, wanted ${PROXY_IP} publishing 127.0.0.1:${PROXY_PORT}"
       running=false
