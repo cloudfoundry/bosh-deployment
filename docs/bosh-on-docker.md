@@ -18,9 +18,9 @@ bridge and publishes it on `127.0.0.1:1080` (`PROXY_PORT` to change it). It
 gets a fixed address just past the gateway, inside the block the cloud config
 reserves, so it can never take the Director's IP or one BOSH hands out. A
 proxy left on a different port or address is recreated, which leaves any other
-Director's `bosh.env` on that network pointing at a port nothing listens on, so
+Director's `bosh-env` on that network pointing at a port nothing listens on, so
 keep `PROXY_PORT` the same for every Director on one network. It sets
-`BOSH_ALL_PROXY` for `create-env` and the steps after it, and `bosh.env` exports
+`BOSH_ALL_PROXY` for `create-env` and the steps after it, and `bosh-env` exports
 `BOSH_ALL_PROXY` and `CREDHUB_PROXY`, so `bosh`, `bosh ssh` and `credhub` all go
 through it. The container runs with `--restart unless-stopped`, so it comes
 back with the Docker VM rather than needing a step after every reboot, and
@@ -39,7 +39,7 @@ The Docker bridge network the Director and its VMs live on (`bosh-net`,
 ## Deploy the Director
 
 Run it from the directory you want your deployment files in — `state.json`,
-`creds.yml`, `bosh.env` and the stemcell tarball are written to `$PWD`, and the
+`creds.yml`, `bosh-env` and the stemcell tarball are written to `$PWD`, and the
 script refuses to run inside this checkout so credentials cannot land in the
 repo.
 
@@ -49,14 +49,14 @@ mkdir -p ~/bosh-docker && cd ~/bosh-docker
 ```
 
 That does the whole thing: preflight, `bosh create-env`, write and source
-`bosh.env`, `bosh env`, upload the cloud config, upload the stemcell the
+`bosh-env`, `bosh env`, upload the cloud config, upload the stemcell the
 manifest pinned, upload the bosh-dns runtime config. When it finishes:
 
 ```bash
-source bosh.env
+source bosh-env
 ```
 
-`bosh.env` holds no secrets — it interpolates out of `creds.yml` at source time.
+`bosh-env` holds no secrets — it interpolates out of `creds.yml` at source time.
 A `.envrc` symlink to it is created so direnv users get the same behaviour.
 
 It also exports `BOSH_AGENT_ENDPOINT` and `BOSH_AGENT_CERTIFICATE`, so you can get
@@ -74,7 +74,7 @@ To tear it down, from the same directory:
 
 `--destroy` reads the flavor and ops files back out of `.create-env/run`, so it
 deletes with exactly what the create built — no flags to remember, and no list
-to keep in sync. It removes `creds.yml` and `bosh.env` afterwards, because both
+to keep in sync. It removes `creds.yml` and `bosh-env` afterwards, because both
 now describe a Director that no longer exists. `bosh delete-env` removes
 `state.json` itself once the deployment is gone. It also removes the Docker
 images behind the Director's stemcells — each `bosh upload-stemcell` imports
@@ -114,7 +114,7 @@ docker/create-env --help
   escape hatch for anything there is no flag for — a different `docker_host` for
   a remote TLS daemon, say. The exceptions are `internal_ip`, `internal_gw`,
   `internal_cidr` and `network`, which the script also uses outside the
-  manifest (to create the Docker network, write `bosh.env` and upload the cloud
+  manifest (to create the Docker network, write `bosh-env` and upload the cloud
   config); `--var` rejects them, so set `INTERNAL_IP`, `INTERNAL_GW`,
   `NETWORK_SUBNET` and `NETWORK_NAME` in the environment instead. The cloud
   config `create-env` uploads follows those: its range, gateway, reserved
@@ -123,7 +123,7 @@ docker/create-env --help
   reproduce `docker/cloud-config.yml` exactly; a subnet too small to hold the
   proxy, the Director and a static IP is refused before `create-env` runs. Changing any of them, or the
   Docker endpoint, under an existing Director is refused; `--destroy` first.
-  `--var` also rejects the credentials `bosh.env` reads back out of `creds.yml`
+  `--var` also rejects the credentials `bosh-env` reads back out of `creds.yml`
   (`admin_password`, `credhub_admin_client_secret`, `mbus_bootstrap_password`
   and the CA-bearing certificates), because a `-v` value never lands there. Put
   your own values in `creds.yml` before the first run instead.
@@ -186,7 +186,7 @@ network the host is on.
 step that proves it works, and it is the same thing CI does:
 
 ```bash
-source bosh.env
+source bosh-env
 bosh stemcells      # note the OS column
 
 bosh -n -d nats deploy /path/to/bosh-deployment/ci/assets/nats.yml \

@@ -174,7 +174,7 @@ rm -f "${local_stemcell}"
   CREATE_ENV_OS=Linux CREATE_ENV_ARCH=x86_64 "${create_env}" --destroy --dry-run
 ) > /dev/null || { echo "ERROR: --destroy failed once the --stemcell tarball was gone" >&2; exit 1; }
 
-echo "- --var rejects credentials bosh.env reads from creds.yml"
+echo "- --var rejects credentials bosh-env reads from creds.yml"
 if (cd "${create_env_dir}" && "${create_env}" --dry-run -v admin_password=x) > /dev/null 2>&1; then
   echo "ERROR: --var admin_password=x was accepted" >&2
   exit 1
