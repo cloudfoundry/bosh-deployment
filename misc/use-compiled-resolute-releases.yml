@@ -27,8 +27,8 @@
   type: replace
   value:
     name: credhub
-    sha1: 8297d0306933a85aaf0704218448eeaa6a0223b8
-    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/credhub-2.17.0-ubuntu-resolute-1.97.tgz
+    sha1: b554e2c9a0cfb1cb816edb1cf33cd2fc951d1eb9
+    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/credhub-2.17.0-ubuntu-resolute-1.119.tgz
     version: 2.17.0
 - path: /releases/name=uaa?
   release: uaa
