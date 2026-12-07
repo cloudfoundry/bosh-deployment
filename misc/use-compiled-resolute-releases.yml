@@ -3,8 +3,8 @@
   type: replace
   value:
     name: bosh
-    sha1: 0316d307752c623d12d18f16a09f7b15cde49bac
-    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/bosh-284.0.0-ubuntu-resolute-1.97.tgz
+    sha1: bf8cdbf4445765648f30d1893a21a809875f58c0
+    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/bosh-284.0.0-ubuntu-resolute-1.119.tgz
     version: 284.0.0
 - path: /releases/name=bpm?
   release: bpm
