@@ -2,5 +2,5 @@
   path: /resource_pools/name=vms/stemcell?
   type: replace
   value:
-    sha1: 08fd0d5cebc956b7b1ba43c37ad51f7dbc7dcdb2
-    url: https://storage.googleapis.com/bosh-core-stemcells/1.97/bosh-stemcell-1.97-openstack-kvm-ubuntu-resolute-raw.tgz
+    sha1: 4dbae30d7c565f701763bc337764517d65f3c158
+    url: https://storage.googleapis.com/bosh-core-stemcells/1.119/bosh-stemcell-1.119-openstack-kvm-ubuntu-resolute-raw.tgz
