@@ -3,9 +3,9 @@
   type: replace
   value:
     name: bosh-vsphere-cpi
-    sha1: 088bb686ba738d4d572bd4b3afb9a4d719f3a706
-    url: https://bosh.io/d/github.com/cloudfoundry/bosh-vsphere-cpi-release?v=98.0.14
-    version: 98.0.14
+    sha1: 04614260c82c210b001994032e3d9a428a3d18eb
+    url: https://bosh.io/d/github.com/cloudfoundry/bosh-vsphere-cpi-release?v=98.0.15
+    version: 98.0.15
 - path: /instance_groups/name=bosh/properties/vcenter?
   type: replace
   value:
