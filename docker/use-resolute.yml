@@ -3,9 +3,9 @@
   type: replace
   value:
     name: bosh-docker-cpi
-    sha1: f6381791b964b5e01570934978bb739f4f0730a1
-    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/bosh-docker-cpi-0.2.26-ubuntu-resolute-1.119.tgz
-    version: 0.2.26
+    sha1: beb46b113774740d001b9362accf1d591a354f0d
+    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/bosh-docker-cpi-0.2.27-ubuntu-resolute-1.119.tgz
+    version: 0.2.27
 - name: stemcell
   path: /resource_pools/name=vms/stemcell?
   type: replace
