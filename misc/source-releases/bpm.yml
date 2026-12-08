@@ -3,6 +3,6 @@
   type: replace
   value:
     name: bpm
-    sha1: a55efce54eac3062fcab281efcbcf64a709cedec
-    url: https://bosh.io/d/github.com/cloudfoundry/bpm-release?v=1.4.45
-    version: 1.4.45
+    sha1: d655f30ddcc0b847605ea8153eed4c488ddf84ed
+    url: https://bosh.io/d/github.com/cloudfoundry/bpm-release?v=1.4.46
+    version: 1.4.46
