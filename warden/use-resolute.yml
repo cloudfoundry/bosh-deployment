@@ -3,9 +3,9 @@
   type: replace
   value:
     name: bosh-warden-cpi
-    sha1: d777b506ea0b8f324ffd1df918e1637022dad616
-    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/bosh-warden-cpi-45.2.12-ubuntu-resolute-1.119.tgz
-    version: 45.2.12
+    sha1: def7a755a55741b7c960b2efc7dfa445c98d07aa
+    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/bosh-warden-cpi-45.2.13-ubuntu-resolute-1.119.tgz
+    version: 45.2.13
 - name: stemcell
   path: /resource_pools/name=vms/stemcell?
   type: replace
