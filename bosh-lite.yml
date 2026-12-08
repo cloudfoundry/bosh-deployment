@@ -11,9 +11,9 @@
   type: replace
   value:
     name: bosh-warden-cpi
-    sha1: ca31aac1858c9eb4769c9000a9e3e22d0b6cdaec
-    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/bosh-warden-cpi-45.2.12-ubuntu-noble-1.715.tgz
-    version: 45.2.12
+    sha1: 3fec86297976946c1e571b636884cb2636913fda
+    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/bosh-warden-cpi-45.2.13-ubuntu-noble-1.715.tgz
+    version: 45.2.13
 - path: /instance_groups/name=bosh/jobs/-
   type: replace
   value:
