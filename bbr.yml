@@ -3,9 +3,9 @@
   type: replace
   value:
     name: backup-and-restore-sdk
-    sha1: 1d1a3ecff55ac677001b7de12a4c3e53bd2a6b1c
-    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/backup-and-restore-sdk-1.20.10-ubuntu-noble-1.715.tgz
-    version: 1.20.10
+    sha1: 1cadacfcadb4a457e402dbe5eb9f479f0aa0fe01
+    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/backup-and-restore-sdk-1.20.11-ubuntu-noble-1.715.tgz
+    version: 1.20.11
 - path: /instance_groups/name=bosh/jobs/-
   type: replace
   value:
