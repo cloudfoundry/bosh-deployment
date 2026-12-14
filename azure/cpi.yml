@@ -10,8 +10,8 @@
   path: /resource_pools/name=vms/stemcell?
   type: replace
   value:
-    sha1: 344f431136566acca16ff1f607e59ec2e3dfa413
-    url: https://storage.googleapis.com/bosh-core-stemcells/1.715/bosh-stemcell-1.715-azure-hyperv-ubuntu-noble.tgz
+    sha1: 9a8b0576d16a5337e59b6aa81cea92e179146d85
+    url: https://storage.googleapis.com/bosh-core-stemcells/1.743/bosh-stemcell-1.743-azure-hyperv-ubuntu-noble.tgz
 - path: /resource_pools/name=vms/cloud_properties?
   type: replace
   value:
