@@ -2,5 +2,5 @@
   path: /resource_pools/name=vms/stemcell?
   type: replace
   value:
-    sha1: 2c25c14aa998b1656bfc40ea0e742f193e68c487
-    url: https://storage.googleapis.com/bosh-core-stemcells/1.1542/bosh-stemcell-1.1542-warden-boshlite-ubuntu-jammy-go_agent.tgz
+    sha1: 3ff861bed7394fdb189f2c1c97d7b50d07bdf8b4
+    url: https://storage.googleapis.com/bosh-core-stemcells/1.1573/bosh-stemcell-1.1573-warden-boshlite-ubuntu-jammy-go_agent.tgz
