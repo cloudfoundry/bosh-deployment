@@ -3,9 +3,9 @@
   type: replace
   value:
     name: credhub
-    sha1: 7fcb7800cb4c0b2636f76a2c6642c7ee2dae96e0
-    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/credhub-2.17.0-ubuntu-noble-1.743.tgz
-    version: 2.17.0
+    sha1: f738f7c3c0dd9fb2ff540a6161ac824d6252209f
+    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/credhub-2.18.0-ubuntu-noble-1.743.tgz
+    version: 2.18.0
 - path: /instance_groups/name=bosh/jobs/-
   type: replace
   value:
