@@ -3,9 +3,9 @@
   type: replace
   value:
     name: uaa
-    sha1: e6fcc0725828f3388da5f5e09593f1fe178a924c
-    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/uaa-79.13.0-ubuntu-noble-1.743.tgz
-    version: 79.13.0
+    sha1: c3f5faa7aeab83859eac629ca842553a9f331f81
+    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/uaa-79.14.0-ubuntu-noble-1.743.tgz
+    version: 79.14.0
 - path: /instance_groups/name=bosh/properties/director/user_management/provider
   type: replace
   value: uaa
