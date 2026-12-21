@@ -3,9 +3,9 @@
   type: replace
   value:
     name: bosh-google-cpi
-    sha1: 9532b86bc3efff4bb5b1a22a014bfd4d0fee162d
-    url: https://bosh.io/d/github.com/cloudfoundry/bosh-google-cpi-release?v=50.1.13
-    version: 50.1.13
+    sha1: d496d2cb4e3a7d9acce1b0e459b5ce9d50a7ad26
+    url: https://bosh.io/d/github.com/cloudfoundry/bosh-google-cpi-release?v=50.1.14
+    version: 50.1.14
 - name: stemcell
   path: /resource_pools/name=vms/stemcell?
   type: replace
