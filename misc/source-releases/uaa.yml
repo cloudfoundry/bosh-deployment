@@ -3,6 +3,6 @@
   type: replace
   value:
     name: uaa
-    sha1: ac852df548f751296f663ef601bb0ca405c3dd5e
-    url: https://bosh.io/d/github.com/cloudfoundry/uaa-release?v=79.13.0
-    version: 79.13.0
+    sha1: e7489d2bf9be70b9c34c1ddf5a62f7853c3247ea
+    url: https://bosh.io/d/github.com/cloudfoundry/uaa-release?v=79.14.0
+    version: 79.14.0
