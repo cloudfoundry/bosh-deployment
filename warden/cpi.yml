@@ -3,9 +3,9 @@
   type: replace
   value:
     name: bosh-warden-cpi
-    sha1: 0c771823e30508f6ab57f3a9a27174acb54714a0
-    url: https://bosh.io/d/github.com/cloudfoundry/bosh-warden-cpi-release?v=45.2.13
-    version: 45.2.13
+    sha1: 793db3b51f5a471015e158e47d3bf72d93029373
+    url: https://bosh.io/d/github.com/cloudfoundry/bosh-warden-cpi-release?v=45.2.14
+    version: 45.2.14
 - name: stemcell
   path: /resource_pools/name=vms/stemcell?
   type: replace
