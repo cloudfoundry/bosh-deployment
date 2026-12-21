@@ -3,9 +3,9 @@
   type: replace
   value:
     name: os-conf
-    sha1: a8129bb314f2cfd3292cd127cb108b09b4fcb0be
-    url: https://bosh.io/d/github.com/cloudfoundry/os-conf-release?v=23.0.5
-    version: 23.0.5
+    sha1: e06cd6e89072081fee3fa978aac8e5f2203367b9
+    url: https://bosh.io/d/github.com/cloudfoundry/os-conf-release?v=23.0.6
+    version: 23.0.6
 - path: /instance_groups/0/properties/director/default_ssh_options?/gateway_user
   type: replace
   value: jumpbox
