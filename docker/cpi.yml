@@ -3,9 +3,9 @@
   type: replace
   value:
     name: bosh-docker-cpi
-    sha1: b225bb5be4f6677743d3dd0a75205cbbd8325036
-    url: https://bosh.io/d/github.com/cloudfoundry/bosh-docker-cpi-release?v=0.2.27
-    version: 0.2.27
+    sha1: d0d5363ba823f0a4296736b32aeca92755c7d671
+    url: https://bosh.io/d/github.com/cloudfoundry/bosh-docker-cpi-release?v=0.2.28
+    version: 0.2.28
 - name: stemcell
   path: /resource_pools/name=vms/stemcell?
   type: replace
