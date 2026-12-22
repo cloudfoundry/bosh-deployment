@@ -74,9 +74,9 @@ addons:
   name: bosh-dns-windows
 releases:
 - name: bosh-dns
-  sha1: d9106ce787e95bca30012382d920578f4b52cc51
-  url: https://bosh.io/d/github.com/cloudfoundry/bosh-dns-release?v=1.39.38
-  version: 1.39.38
+  sha1: 7c3032d92cbb7c865f742f41286023fae6532808
+  url: https://bosh.io/d/github.com/cloudfoundry/bosh-dns-release?v=1.39.39
+  version: 1.39.39
 variables:
 - name: /dns_healthcheck_tls_ca
   options:
