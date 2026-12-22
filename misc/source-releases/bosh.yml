@@ -3,9 +3,9 @@
   type: replace
   value:
     name: bosh
-    sha1: 3327c5a5c2b58ad8116f9c7f6221f0f7c3a240ef
-    url: https://bosh.io/d/github.com/cloudfoundry/bosh?v=284.0.2
-    version: 284.0.2
+    sha1: c54958ea1eca93e52e33dc583a4b2e8c19b56535
+    url: https://bosh.io/d/github.com/cloudfoundry/bosh?v=284.0.3
+    version: 284.0.3
 - path: /releases/name=bpm?
   release: bpm
   type: replace
