@@ -3,6 +3,6 @@
   type: replace
   value:
     name: backup-and-restore-sdk
-    sha1: 3c018be4c80c199484a6e47c93ac62aa3b1524f3
-    url: https://bosh.io/d/github.com/cloudfoundry-incubator/backup-and-restore-sdk-release?v=1.20.11
-    version: 1.20.11
+    sha1: fea487ed06f496f4e9a570d9e60cc772b1b2d011
+    url: https://bosh.io/d/github.com/cloudfoundry-incubator/backup-and-restore-sdk-release?v=1.20.12
+    version: 1.20.12
