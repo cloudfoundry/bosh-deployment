@@ -3,6 +3,6 @@
   type: replace
   value:
     name: credhub
-    sha1: 66ac5c69fe1a722669c63a266bf79ab29c3209dd
-    url: https://bosh.io/d/github.com/pivotal-cf/credhub-release?v=2.18.0
-    version: 2.18.0
+    sha1: a9813718d20fd30164c485f9b676015467186324
+    url: https://bosh.io/d/github.com/pivotal-cf/credhub-release?v=2.18.1
+    version: 2.18.1
