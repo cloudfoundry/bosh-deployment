@@ -148,9 +148,9 @@ releases:
   url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/bosh-284.0.3-ubuntu-noble-1.743.tgz
   version: 284.0.3
 - name: bpm
-  sha1: 56192cb4bb8732c2a18b39a56d0018c150b42ccb
-  url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/bpm-1.4.46-ubuntu-noble-1.743.tgz
-  version: 1.4.46
+  sha1: 189ecd6fe204259685b67fcbb5c497c5a046911f
+  url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/bpm-1.4.47-ubuntu-noble-1.743.tgz
+  version: 1.4.47
 resource_pools:
 - env:
     bosh:
