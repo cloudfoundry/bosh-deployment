@@ -3,8 +3,8 @@
   type: replace
   value:
     name: bosh-docker-cpi
-    sha1: 036c7b8762b29edb5963f3b4c1b0671cd8e1ef8a
-    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/bosh-docker-cpi-0.2.28-ubuntu-noble-1.743.tgz
+    sha1: 46f6875eee62b928fcf5c321dc89943604805d42
+    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/bosh-docker-cpi-0.2.28-ubuntu-noble-1.753.tgz
     version: 0.2.28
 - path: /releases/-
   type: replace
