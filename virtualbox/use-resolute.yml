@@ -2,5 +2,5 @@
   path: /resource_pools/name=vms/stemcell?
   type: replace
   value:
-    sha1: 661240516ffaafabe74cf103c8d111bdf7c7c010
-    url: https://storage.googleapis.com/bosh-core-stemcells/1.119/bosh-stemcell-1.119-vsphere-esxi-ubuntu-resolute.tgz
+    sha1: 57a6be475c27ca6a119358bc3efdc94d7b6012c1
+    url: https://storage.googleapis.com/bosh-core-stemcells/1.149/bosh-stemcell-1.149-vsphere-esxi-ubuntu-resolute.tgz
