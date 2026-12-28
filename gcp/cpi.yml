@@ -10,8 +10,8 @@
   path: /resource_pools/name=vms/stemcell?
   type: replace
   value:
-    sha1: f7fefa4e6a21e04c6244a68c4874a6eda6120e37
-    url: https://storage.googleapis.com/bosh-gce-light-stemcells/1.743/light-bosh-stemcell-1.743-google-kvm-ubuntu-noble.tgz
+    sha1: 212863d739d743a167af6806131d3cd355400f5b
+    url: https://storage.googleapis.com/bosh-gce-light-stemcells/1.753/light-bosh-stemcell-1.753-google-kvm-ubuntu-noble.tgz
 - path: /resource_pools/name=vms/cloud_properties?
   type: replace
   value:
