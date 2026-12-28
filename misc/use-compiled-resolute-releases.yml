@@ -35,8 +35,8 @@
   type: replace
   value:
     name: uaa
-    sha1: a8b1c6a6e2ba5c924777d4b9018ee351c3c50196
-    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/uaa-79.14.0-ubuntu-resolute-1.119.tgz
+    sha1: cce8ae614338b8ac3d8b9444bf6901298b94ce2e
+    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/uaa-79.14.0-ubuntu-resolute-1.149.tgz
     version: 79.14.0
 - path: /releases/name=garden-runc?
   release: garden-runc
