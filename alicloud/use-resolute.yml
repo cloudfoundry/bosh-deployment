@@ -2,5 +2,5 @@
   path: /resource_pools/name=vms/stemcell?
   type: replace
   value:
-    sha1: de1c421615e2fc3ff9645f3cde5b7c641f643f95
-    url: https://storage.googleapis.com/bosh-core-stemcells/1.119/bosh-stemcell-1.119-alicloud-kvm-ubuntu-resolute.tgz
+    sha1: 8fdde702b1659f7e08f9da46b57a7d156efac387
+    url: https://storage.googleapis.com/bosh-core-stemcells/1.149/bosh-stemcell-1.149-alicloud-kvm-ubuntu-resolute.tgz
