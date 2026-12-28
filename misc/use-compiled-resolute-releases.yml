@@ -43,6 +43,6 @@
   type: replace
   value:
     name: garden-runc
-    sha1: dff18cbdbf9f8ab1f1849b9cffa874dc8a2f02cb
-    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/garden-runc-1.107.0-ubuntu-resolute-1.119.tgz
+    sha1: 7b799f7b606aba08aba3a895e04b5682b2120b55
+    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/garden-runc-1.107.0-ubuntu-resolute-1.149.tgz
     version: 1.107.0
