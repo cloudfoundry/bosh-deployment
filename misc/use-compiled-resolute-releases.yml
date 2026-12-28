@@ -19,8 +19,8 @@
   type: replace
   value:
     name: backup-and-restore-sdk
-    sha1: 71cc021f80d8fbc2b193a44eecba0f75fec94ba3
-    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/backup-and-restore-sdk-1.20.12-ubuntu-resolute-1.119.tgz
+    sha1: b4851d0276bd43d4f2a4056ace5bd23f4267bea0
+    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/backup-and-restore-sdk-1.20.12-ubuntu-resolute-1.149.tgz
     version: 1.20.12
 - path: /releases/name=credhub?
   release: credhub
