@@ -144,8 +144,8 @@ networks:
   type: manual
 releases:
 - name: bosh
-  sha1: a1905640bf642955a70f923a00cc4963a7dc69d7
-  url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/bosh-284.0.3-ubuntu-noble-1.743.tgz
+  sha1: 56fc4a6e833491db834b8c6fc80010d269fc2766
+  url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/bosh-284.0.3-ubuntu-noble-1.753.tgz
   version: 284.0.3
 - name: bpm
   sha1: dc497876c5ff5477da17fdbaf8723b39fc8af901
