@@ -3,9 +3,9 @@
   type: replace
   value:
     name: garden-runc
-    sha1: f08e1c96494f82fadf643ebbdfa3017629350120
-    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/garden-runc-1.107.0-ubuntu-noble-1.753.tgz
-    version: 1.107.0
+    sha1: 6ceaca611ce68a9e9cc91af53260ad8cbeeb8aad
+    url: https://bosh-compiled-release-tarballs.s3.amazonaws.com/garden-runc-1.108.0-ubuntu-noble-1.753.tgz
+    version: 1.108.0
 - path: /releases/-
   release: bosh-warden-cpi
   type: replace
